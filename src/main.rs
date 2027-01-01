@@ -12,6 +12,7 @@ mod paths;
 use paths::*;
 
 #[derive(Parser)]
+#[command(version)]
 struct Options {
     #[arg(
         long,
