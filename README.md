@@ -1,6 +1,6 @@
 # save-bridge
 
-On Windows, double-click save-bridge.exe to open the migration window. Browse for both save folders, enter profile IDs if needed, then click Preview. Review the file list before clicking Apply. Editing a field requires another preview. Scan, verify and restore remain available from the command line.
+On Windows, double-click save-bridge.exe to open the migration window. Browse for both save folders, enter profile IDs if needed, then click Preview. Review the file list before clicking Apply. Editing a field requires another preview. Use Scan to search a game folder using the registry. Verify accepts a save folder or family ID. For Restore, browse to the timestamp folder under ./backups or enter a family/timestamp ID. Preview the replacements and removals before clicking Restore.
 
 Build with `cargo build --release --locked`. Run the resulting binary from a trusted working directory. Close games and cloud sync first. Keep the working directory and backups in place.
 
