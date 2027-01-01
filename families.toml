@@ -1,0 +1,69 @@
+[[family]]
+id = "moutai"
+display_name = "Moutai"
+# TODO: verify on disk (portable template only)
+discovery_paths = ["./saves"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "Unconfirmed portable layout. Check all mappings."
+known_incompatibilities = ["Cross-runtime compatibility unknown."]
+
+[[family]]
+id = "tequila"
+display_name = "Tequila"
+# TODO: verify on disk (portable template only)
+discovery_paths = ["./saves"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "Unconfirmed portable layout. Check all mappings."
+known_incompatibilities = ["Cross-runtime compatibility unknown."]
+
+[[family]]
+id = "larp"
+display_name = "Larp"
+# TODO: verify on disk (portable template only)
+discovery_paths = ["./saves"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "Unconfirmed portable layout. Check all mappings."
+known_incompatibilities = ["Cross-runtime compatibility unknown."]
+
+[[family]]
+id = "jaxe-bunt"
+display_name = "Jaxe/BUNT"
+# TODO: verify on disk (portable template only)
+discovery_paths = ["./saves"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "Unconfirmed portable layout. Check all mappings."
+known_incompatibilities = ["Cross-runtime compatibility unknown."]
+
+[[family]]
+id = "snap"
+display_name = "Snap"
+# TODO: verify on disk (portable template only)
+discovery_paths = ["./saves"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "Unconfirmed portable layout. Check all mappings."
+known_incompatibilities = ["Cross-runtime compatibility unknown."]
+
+[[family]]
+id = "cognac"
+display_name = "CognacEngine"
+# TODO: verify on disk (portable template only)
+discovery_paths = ["./saves"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "Unconfirmed portable layout. Check all mappings."
+known_incompatibilities = ["Cross-runtime compatibility unknown."]
+
+[[family]]
+id = "funk3"
+display_name = "Funk Larp"
+# TODO: verify on disk (portable template only)
+discovery_paths = ["./saves"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "Unconfirmed portable layout. Check all mappings."
+known_incompatibilities = ["Cross-runtime compatibility unknown."]
