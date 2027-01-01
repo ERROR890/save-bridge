@@ -1,4 +1,4 @@
-# Paths marked "source" come from the project's own code. "disk" means saves were also found there.
+# Paths marked "source" come from the project's own code. "disk" means saves were found there.
 
 [[family]]
 id = "moutai"
@@ -68,4 +68,54 @@ discovery_paths = ["%LOCALAPPDATA%/Hustler/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "Launcher default. Starting the game without the launcher uses larp/data."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
+
+[[family]]
+id = "mothercore"
+display_name = "Mothercore"
+# disk
+discovery_paths = ["%LOCALAPPDATA%/mothercore/data"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "A custom data folder needs an explicit path."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
+
+[[family]]
+id = "oreo"
+display_name = "Oreo"
+# disk
+discovery_paths = ["%LOCALAPPDATA%/oreo/data"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "A custom data folder needs an explicit path."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
+
+[[family]]
+id = "oreo-classic"
+display_name = "Oreo Classic"
+# disk
+discovery_paths = ["%LOCALAPPDATA%/oreo-classic/data"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "A custom data folder needs an explicit path."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
+
+[[family]]
+id = "darner"
+display_name = "Darner"
+# disk
+discovery_paths = ["%LOCALAPPDATA%/darner/data"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "A custom data folder needs an explicit path."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
+
+[[family]]
+id = "mandy"
+display_name = "Mandy"
+# disk
+discovery_paths = ["%APPDATA%/app.mandy.launcher/data"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "A custom data folder needs an explicit path."
 known_incompatibilities = ["The game loads the highest vN in each slot."]
