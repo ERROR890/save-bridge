@@ -147,8 +147,8 @@ pub(super) fn migrate(
     apply: bool,
 ) -> Result<()> {
     ensure!(
-        !src.oversized,
-        "oversized source files, refusing partial migration"
+        !src.incomplete,
+        "source files were skipped, refusing partial migration"
     );
     separate(&src.path, &dst.path)?;
     separate(&src.path, &cwd.join("backups"))?;
@@ -259,7 +259,7 @@ pub(super) fn restore(cwd: &Path, id: &str, apply: bool) -> Result<()> {
         pattern: String::new(),
         profiles: Profiles::new(),
         required: vec![],
-        oversized: false,
+        incomplete: false,
     };
     let undo = snapshot(cwd, &root)?;
     let swap = tempfile::tempdir_in(dst.parent().context("drive root")?)?;

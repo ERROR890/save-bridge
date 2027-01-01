@@ -5,7 +5,7 @@ fn read_only_and_private() {
     let temp = tempfile::tempdir().unwrap();
     let root = dunce::canonicalize(temp.path()).unwrap();
     let cwd = root.join("working");
-    let folder = root.join("game/saves/A/saves");
+    let folder = root.join("game/saves/enhanced/A/saves");
     fs::create_dir_all(&cwd).unwrap();
     fs::create_dir_all(&folder).unwrap();
     let slot = folder.join("slot");
@@ -16,6 +16,8 @@ fn read_only_and_private() {
             .current_dir(&cwd)
             .env("HOME", &root)
             .env("USERPROFILE", &root)
+            .env("APPDATA", root.join("roaming"))
+            .env("LOCALAPPDATA", root.join("local"))
             .args(args)
             .output()
             .unwrap();
@@ -34,6 +36,10 @@ fn read_only_and_private() {
         assert!(output.contains("slots=1"));
     }
     assert!(invoke(&["verify", "--show-paths", "--dir", folder.to_str().unwrap()]).contains(dir));
+    let found = root.join("local/larp/data/A/saves/user/container/slot/v1");
+    fs::create_dir_all(&found).unwrap();
+    fs::write(found.join("0"), "data").unwrap();
+    assert!(invoke(&["scan"]).contains("%LOCALAPPDATA%/larp/data profile=A slots=1"));
     assert_eq!(before, slot.metadata().unwrap().modified().unwrap());
     assert_eq!(fs::read_dir(cwd).unwrap().count(), 0);
     assert_eq!(fs::read_dir(folder).unwrap().count(), 1);

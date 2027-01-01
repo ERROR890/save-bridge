@@ -3,6 +3,10 @@ use std::path::Component;
 use std::sync::atomic::{AtomicBool, Ordering};
 pub static SHOW: AtomicBool = AtomicBool::new(false);
 pub const LIMIT: u64 = 64 * 1024 * 1024;
+// Profile folders are found within this many levels of a discovery root.
+pub const PROFILE_DEPTH: usize = 3;
+// Slot files sit at <user>/<container>/<slot>/v<N>/<file> below a save folder.
+pub const SLOT_DEPTH: usize = 5;
 
 pub fn display(path: &Path) -> String {
     if SHOW.load(Ordering::Relaxed) || !path.is_absolute() {
@@ -114,8 +118,31 @@ pub fn within(root: &Path, rel: &Path) -> Result<PathBuf> {
     }
     Ok(root.join(rel))
 }
+/// Folders exactly `depth` levels below `root`, without following links.
+pub fn folders(root: &Path, depth: usize) -> Result<Vec<PathBuf>> {
+    let mut level = vec![root.to_owned()];
+    for _ in 0..depth {
+        let mut next = vec![];
+        for dir in level {
+            for entry in fs::read_dir(dir)? {
+                let path = entry?.path();
+                let m = fs::symlink_metadata(&path)?;
+                if m.is_dir() && !linked(&m) {
+                    next.push(path)
+                }
+            }
+        }
+        level = next;
+    }
+    level
+        .iter()
+        .map(|p| Ok(p.strip_prefix(root)?.to_owned()))
+        .collect()
+}
+/// Everything below `root`. A scan skips links, oversized files and folders past
+/// `SLOT_DEPTH`; the flag reports that files were left out.
 pub fn entries(root: &Path, scan: bool) -> Result<(Vec<PathBuf>, bool)> {
-    let mut oversized = false;
+    let mut incomplete = false;
     let mut result = vec![];
     let mut stack = vec![(root.to_owned(), 0)];
     while let Some((dir, depth)) = stack.pop() {
@@ -127,16 +154,21 @@ pub fn entries(root: &Path, scan: bool) -> Result<(Vec<PathBuf>, bool)> {
                 continue;
             }
             if scan && m.is_file() && m.len() > LIMIT {
-                oversized = true;
+                incomplete = true;
                 println!("Skipped oversized slot (>64 MiB) {}", display(&path));
                 continue;
             }
-            if m.is_dir() && (!scan || depth + 1 < 3) {
-                stack.push((path.clone(), depth + 1))
+            if m.is_dir() {
+                if !scan || depth + 1 < SLOT_DEPTH {
+                    stack.push((path.clone(), depth + 1))
+                } else if fs::read_dir(&path)?.next().is_some() {
+                    incomplete = true;
+                    println!("Skipped folder below the depth limit {}", display(&path));
+                }
             }
             result.push(path.strip_prefix(root)?.to_owned())
         }
     }
     result.sort();
-    Ok((result, oversized))
+    Ok((result, incomplete))
 }

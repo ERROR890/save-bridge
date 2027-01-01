@@ -1,69 +1,71 @@
+# Paths marked "source" come from the project's own code. "disk" means saves were also found there.
+
 [[family]]
 id = "moutai"
 display_name = "Moutai"
-# TODO: verify on disk (portable template only)
-discovery_paths = ["./saves"]
+# disk: ./saves/enhanced, source: ./saves/native
+discovery_paths = ["./saves/enhanced", "./saves/native"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
-notes = "Unconfirmed portable layout. Check all mappings."
-known_incompatibilities = ["Cross-runtime compatibility unknown."]
+notes = "Portable. Choose the Moutai folder with --dir."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
 
 [[family]]
 id = "tequila"
 display_name = "Tequila"
-# TODO: verify on disk (portable template only)
-discovery_paths = ["./saves"]
+# source
+discovery_paths = ["%APPDATA%/app.tequila.launcher/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
-notes = "Unconfirmed portable layout. Check all mappings."
-known_incompatibilities = ["Cross-runtime compatibility unknown."]
+notes = "Launcher default. A custom data folder needs an explicit path."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
 
 [[family]]
 id = "larp"
 display_name = "Larp"
-# TODO: verify on disk (portable template only)
-discovery_paths = ["./saves"]
+# disk: both folders
+discovery_paths = ["%LOCALAPPDATA%/larp/data", "%LOCALAPPDATA%/larp-neo/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
-notes = "Unconfirmed portable layout. Check all mappings."
-known_incompatibilities = ["Cross-runtime compatibility unknown."]
+notes = "Other Larp forks may share larp/data."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
 
 [[family]]
 id = "jaxe-bunt"
 display_name = "Jaxe/BUNT"
-# TODO: verify on disk (portable template only)
-discovery_paths = ["./saves"]
+# source
+discovery_paths = ["%LOCALAPPDATA%/jaxe/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
-notes = "Unconfirmed portable layout. Check all mappings."
-known_incompatibilities = ["Cross-runtime compatibility unknown."]
+notes = "Shared by every Jaxe and BUNT install."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
 
 [[family]]
 id = "snap"
 display_name = "Snap"
-# TODO: verify on disk (portable template only)
-discovery_paths = ["./saves"]
+# source
+discovery_paths = ["./build/saves"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
-notes = "Unconfirmed portable layout. Check all mappings."
-known_incompatibilities = ["Cross-runtime compatibility unknown."]
+notes = "Portable. Choose the Snap folder with --dir."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
 
 [[family]]
 id = "cognac"
 display_name = "CognacEngine"
-# TODO: verify on disk (portable template only)
-discovery_paths = ["./saves"]
+# source
+discovery_paths = ["./data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
-notes = "Unconfirmed portable layout. Check all mappings."
-known_incompatibilities = ["Cross-runtime compatibility unknown."]
+notes = "Portable. Other portable ports also use ./data, so check the folder."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
 
 [[family]]
 id = "funk3"
 display_name = "Funk Larp"
-# TODO: verify on disk (portable template only)
-discovery_paths = ["./saves"]
+# source
+discovery_paths = ["%LOCALAPPDATA%/Hustler/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
-notes = "Unconfirmed portable layout. Check all mappings."
-known_incompatibilities = ["Cross-runtime compatibility unknown."]
+notes = "Launcher default. Starting the game without the launcher uses larp/data."
+known_incompatibilities = ["The game loads the highest vN in each slot."]

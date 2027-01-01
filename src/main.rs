@@ -119,12 +119,18 @@ struct Root {
     pattern: String,
     profiles: Profiles,
     required: Vec<glob::Pattern>,
-    oversized: bool,
+    incomplete: bool,
 }
 impl Root {
     fn folder(&self, id: &str) -> Result<PathBuf> {
         component(id)?;
         Ok(self.path.join(self.pattern.replace("<account_id>", id)))
+    }
+    fn slots(&mut self, folder: &Path) -> Result<Vec<PathBuf>> {
+        let (mut found, incomplete) = entries(folder, true)?;
+        self.incomplete |= incomplete;
+        found.retain(|rel| folder.join(rel).is_file());
+        Ok(found)
     }
     fn open(path: PathBuf, f: Option<&Family>) -> Result<Self> {
         let path = existing(&path)?;
@@ -137,7 +143,7 @@ impl Root {
                 .into(),
             profiles: BTreeMap::new(),
             required: vec![],
-            oversized: false,
+            incomplete: false,
         };
         component(&r.id)?;
         let parts: Vec<_> = r.pattern.split('/').collect();
@@ -159,39 +165,25 @@ impl Root {
             })
             .transpose()?;
         r.required = globs.clone().unwrap_or_default();
-        let (entries, oversized) = entries(&r.path, true)?;
-        r.oversized = oversized;
-        for p in &entries {
+        ensure!(parts.len() <= PROFILE_DEPTH, "profile_pattern is too deep");
+        for p in folders(&r.path, parts.len())? {
             let Some(name) = p.iter().nth(pos).and_then(|x| x.to_str()) else {
                 continue;
             };
-            if p.iter().count() != parts.len() || !r.path.join(p).is_dir() {
+            let folder = r.path.join(&p);
+            if r.path.join(r.pattern.replace("<account_id>", name)) != folder {
                 continue;
             }
-            if r.folder(name)? == r.path.join(p) {
-                let mut slots = vec![];
-                for item in &entries {
-                    if let Ok(rel) = item.strip_prefix(p)
-                        && r.path.join(item).is_file()
-                        && globs
-                            .as_ref()
-                            .is_none_or(|g| g.iter().any(|pat| pat.matches_path(rel)))
-                    {
-                        slots.push(rel.to_owned())
-                    }
-                }
-                r.profiles.insert(name.into(), slots);
+            component(name)?;
+            let mut slots = r.slots(&folder)?;
+            if let Some(g) = &globs {
+                slots.retain(|rel| g.iter().any(|pat| pat.matches_path(rel)))
             }
+            r.profiles.insert(name.into(), slots);
         }
         if f.is_none() && r.profiles.is_empty() {
-            r.pattern = "<account_id>".into();
-            r.profiles.insert(
-                "direct".into(),
-                entries
-                    .into_iter()
-                    .filter(|p| r.path.join(p).is_file())
-                    .collect(),
-            );
+            let slots = r.slots(&r.path.clone())?;
+            r.profiles.insert("direct".into(), slots);
             r.pattern.clear();
         }
         Ok(r)
@@ -249,7 +241,7 @@ fn digest(path: &Path, bounded: bool) -> Result<String> {
     Ok(format!("{:x}", h.finalize()))
 }
 fn inspect(root: Root, verify: bool) -> Result<bool> {
-    let mut valid = !root.oversized;
+    let mut valid = !root.incomplete;
     if root.profiles.is_empty() {
         println!("{} missing profiles", display(&root.path));
         valid = false
@@ -334,28 +326,28 @@ fn main() -> Result<()> {
                 }
             }
             if !found {
-                println!("No candidate roots found")
+                println!("No save folders found. Choose a game folder with --dir.")
             }
         }
         Cli::Verify { family, dir } => {
-            ensure!(
-                inspect(
-                    match family {
-                        Some(id) => {
-                            ensure!(
-                                reg.family.iter().any(|f| f.id == id),
-                                "unknown family, use --dir for a save folder"
-                            );
-                            let dir = dir.unwrap_or_else(|| PathBuf::from("."));
-                            validate(&dir)?;
-                            reg.one(&id, &dir)?
-                        }
-                        None => Root::open(dir.context("supply --family or --dir")?, None)?,
-                    },
-                    true
-                )?,
-                "verification failed"
-            )
+            let roots = match family {
+                Some(id) => {
+                    ensure!(
+                        reg.family.iter().any(|f| f.id == id),
+                        "unknown family, use --dir for a save folder"
+                    );
+                    let dir = dir.unwrap_or_else(|| PathBuf::from("."));
+                    validate(&dir)?;
+                    reg.roots(&id, &dir)?
+                }
+                None => vec![Root::open(dir.context("supply --family or --dir")?, None)?],
+            };
+            ensure!(!roots.is_empty(), "no save folder found, use --dir");
+            let mut valid = true;
+            for root in roots {
+                valid &= inspect(root, true)?;
+            }
+            ensure!(valid, "verification failed")
         }
         Cli::Migrate {
             from,

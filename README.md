@@ -21,7 +21,7 @@ Use existing, separate save roots. Either endpoint accepts a family ID or a path
 
 Edit ./families.toml or use the embedded defaults. Each [[family]] has a unique id, display_name, discovery_paths, profile_pattern with one <account_id> segment, slot_globs relative to that profile, notes and a known_incompatibilities list. Discovery expands %APPDATA% and %LOCALAPPDATA% and resolves relative paths against --dir. Verify expects a match for each glob and flags empty files. Use literal filenames to detect individual missing slots.
 
-All seven entries share an unconfirmed portable template. A candidate cannot identify an installation by itself. Configure distinct verified paths before migrating by family ID. The default **/* includes every regular file. Copies preserve bytes and folder structure. Game formats, account bindings and compatibility remain unchecked.
+Each entry uses the default save folder from that project's own code. Comments in families.toml mark the folders where saves were also found on disk. Moutai, Snap and CognacEngine are portable, so scan them with --dir pointing at the game folder. Other portable ports also use ./data, so a match does not prove which game it is. The game loads the highest vN folder in each slot, so a migrated save stays hidden while the destination holds a higher version. Migrating by family ID needs exactly one existing folder for that family; otherwise pass the path. The default **/* includes every regular file. Copies preserve bytes and folder structure. Game formats, account bindings and compatibility remain unchecked.
 
 ## Recovery
 
@@ -31,7 +31,7 @@ Restore checks snapshot contents, backs up the current destination and replaces 
 
 ## Local safety limits
 
-Scan only searches configured discovery roots. The optional --dir anchors relative templates. Verify uses a registered --family or an explicit --dir pointing directly to a save root. Both commands are read-only. Slot discovery stops three levels below each root (root depth zero), skips links and Windows reparse points, and excludes files over 64 MiB. Oversized files fail verification and block source migration. Select a narrower save folder for deeper layouts.
+Scan only searches configured discovery roots. The optional --dir anchors relative templates. Verify uses a registered --family or an explicit --dir pointing directly to a save root. Both commands are read-only. Profile folders are searched at most three levels below each root. Inside a save folder, discovery stops five levels down, where the games keep slot files (user/container/slot/vN/file). It skips links and Windows reparse points and excludes files over 64 MiB. Oversized files and deeper folders are reported, fail verification and block source migration. Select a narrower save folder for deeper layouts.
 
 Paths use ./, %APPDATA%, %LOCALAPPDATA%, $HOME or an opaque label by default. Use --show-paths to include absolute paths in CLI output. No telemetry or network services are used.
 

@@ -100,10 +100,8 @@ fn registry() -> Result<()> {
     let r: Registry = toml::from_str(include_str!("../families.toml"))?;
     let t = fixture()?;
     for f in r.family {
-        assert_eq!(
-            Root::open(t.path().join("src"), Some(&f))?.profiles["A"].len(),
-            2
-        )
+        let profiles = Root::open(t.path().join("src"), Some(&f))?.profiles;
+        assert_eq!(profiles["A"].len(), 2)
     }
     Ok(())
 }
@@ -113,12 +111,23 @@ fn bounded_discovery() -> Result<()> {
     let t = fixture()?;
     let root = t.path().join("src");
     let dir = root.join("A/saves");
-    fs::create_dir(dir.join("nested"))?;
-    fs::write(dir.join("nested/deep"), "hidden")?;
+    let real = dir.join("user/container/slot/v1");
+    fs::create_dir_all(&real)?;
+    fs::write(real.join("0"), "data")?;
+    assert!(!Root::open(root.clone(), None)?.incomplete);
+    fs::create_dir(real.join("deep"))?;
+    fs::write(real.join("deep/hidden"), "hidden")?;
+    let r = Root::open(root.clone(), None)?;
+    assert!(r.incomplete);
+    let dst = Root::open(t.path().join("dst"), None)?;
+    assert!(migrate(t.path(), r, dst, Some("A"), Some("B"), true).is_err());
     fs::File::create(dir.join("large"))?.set_len(LIMIT + 1)?;
     fs::File::create(dir.join("exact"))?.set_len(LIMIT)?;
     let slots = Root::open(root, None)?.profiles.remove("A").unwrap();
-    assert_eq!(slots, ["exact", "extra", "slot.sav"].map(PathBuf::from));
+    assert_eq!(
+        slots,
+        ["exact", "extra", "slot.sav", "user/container/slot/v1/0"].map(PathBuf::from)
+    );
     assert!(slot_hash(&dir.join("large")).is_err());
     Ok(())
 }
