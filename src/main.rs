@@ -292,7 +292,13 @@ fn inspect(root: Root, verify: bool) -> Result<bool> {
 }
 mod transfer;
 use transfer::*;
+#[cfg(windows)]
+mod ui;
 fn main() -> Result<()> {
+    #[cfg(windows)]
+    if env::args_os().len() == 1 {
+        return ui::run();
+    }
     let cli = Cli::parse();
     let cwd = dunce::canonicalize(".")?;
     if let Cli::Restore { backup, apply, .. } = cli {

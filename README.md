@@ -1,5 +1,7 @@
 # save-bridge
 
+On Windows, double-click save-bridge.exe to open the migration window. Browse for both save folders, enter profile IDs if needed, then click Preview. Review the file list before clicking Apply. Editing a field requires another preview. Scan, verify and restore remain available from the command line.
+
 Build with `cargo build --release --locked`. Run the resulting binary from a trusted working directory. Close games and cloud sync first. Keep the working directory and backups in place.
 
 ```sh
