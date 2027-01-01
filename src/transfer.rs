@@ -14,18 +14,27 @@ fn verify_copy(p: &Path, expected: &str, backup: &Path) -> Result<()> {
     ensure!(
         hash(p)? == expected,
         "SHA-256 mismatch at {}. Backup {}",
-        p.display(),
-        backup.display()
+        display(p),
+        display(backup)
     );
     Ok(())
 }
-fn copy(src: &Path, dst: &Path, digest: &str, backup: &Path) -> Result<()> {
+fn copy(src: &Path, dst: &Path, digest: &str, backup: &Path, slot: bool) -> Result<()> {
     let parent = dst.parent().context("missing parent")?;
     fs::create_dir_all(parent)?;
+    ensure!(existing(parent)? == parent, "redirected write");
     let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
-    io::copy(&mut fs::File::open(src)?, &mut tmp)?;
+    use std::io::Read;
+    let file = fs::File::open(existing(src)?)?;
+    let size = file.metadata()?.len();
+    ensure!(!slot || size <= LIMIT, "slot exceeds 64 MiB");
+    ensure!(
+        io::copy(&mut file.take(size), &mut tmp)? == size,
+        "source changed"
+    );
     tmp.as_file().sync_all()?;
     verify_copy(tmp.path(), digest, backup)?;
+    ensure!(existing(parent)? == parent, "redirected write");
     tmp.persist(dst)?;
     verify_copy(dst, digest, backup)?;
     verify_copy(src, digest, backup)
@@ -33,9 +42,9 @@ fn copy(src: &Path, dst: &Path, digest: &str, backup: &Path) -> Result<()> {
 fn mirror(src: &Path, dst: &Path, index: &Tree, backup: &Path) -> Result<()> {
     fs::create_dir_all(dst)?;
     for (rel, digest) in index {
-        let p = dst.join(rel);
+        let p = within(dst, rel)?;
         match digest {
-            Some(h) => copy(&src.join(rel), &p, h, backup)?,
+            Some(h) => copy(&within(src, rel)?, &p, h, backup, false)?,
             None => fs::create_dir_all(p)?,
         }
     }
@@ -48,17 +57,17 @@ fn separate(a: &Path, b: &Path) -> Result<()> {
     ensure!(
         !a.starts_with(&b) && !b.starts_with(&a),
         "overlapping roots {} and {}",
-        a.display(),
-        b.display()
+        display(&a),
+        display(&b)
     );
     Ok(())
 }
 fn safe_directory(path: &Path) -> Result<()> {
-    if path.try_exists()? {
+    if fs::symlink_metadata(path).is_ok() {
         ensure!(
-            fs::symlink_metadata(path)?.is_dir() && dunce::canonicalize(path)? == path,
+            fs::symlink_metadata(path)?.is_dir() && existing(path)? == path,
             "unsafe directory {}",
-            path.display()
+            display(path)
         );
         #[cfg(windows)]
         {
@@ -96,24 +105,34 @@ fn snapshot(cwd: &Path, dst: &Root) -> Result<PathBuf> {
             Err(e) => return Err(e.into()),
         }
     };
+    let backup = existing(&backup)?;
+    ensure!(backup.starts_with(&family), "redirected backup");
     let index = tree(&dst.path)?;
     mirror(&dst.path, &backup.join("data"), &index, &backup)?;
     ensure!(
         tree(&dst.path)? == index,
         "destination changed during backup"
     );
-    let destination = pathdiff::diff_paths(&dst.path, cwd).context("cannot resolve destination")?;
+    let destination = dst.path.strip_prefix(cwd).unwrap_or(&dst.path).to_owned();
     let manifest = backup.join("snapshot.json");
     let bytes = serde_json::to_vec(&Snapshot {
         destination,
         index,
         location: location(&dst.path),
     })?;
-    fs::write(&manifest, &bytes)?;
+    use std::io::Write;
+    let mut temp = tempfile::NamedTempFile::new_in(&backup)?;
+    temp.write_all(&bytes)?;
+    temp.as_file().sync_all()?;
+    ensure!(
+        hash(temp.path())? == format!("{:x}", Sha256::digest(&bytes)),
+        "manifest mismatch"
+    );
+    temp.persist_noclobber(&manifest)?;
     ensure!(fs::read(manifest)? == bytes, "manifest mismatch");
     println!(
         "Backup {}\nsave-bridge restore --backup {}/{} --apply",
-        backup.display(),
+        display(&backup),
         dst.id,
         stamp
     );
@@ -127,6 +146,10 @@ pub(super) fn migrate(
     target: Option<&str>,
     apply: bool,
 ) -> Result<()> {
+    ensure!(
+        !src.oversized,
+        "oversized source files, refusing partial migration"
+    );
     separate(&src.path, &dst.path)?;
     separate(&src.path, &cwd.join("backups"))?;
     separate(&dst.path, &cwd.join("backups"))?;
@@ -150,12 +173,14 @@ pub(super) fn migrate(
     for rel in slots {
         let a = src.folder(id)?.join(rel);
         let b = folder.join(rel);
-        let h = hash(&a)?;
+        let a = within(&src.path, a.strip_prefix(&src.path)?)?;
+        let b = within(&dst.path, b.strip_prefix(&dst.path)?)?;
+        let h = slot_hash(&a)?;
         println!(
             "profile={id} -> {} | {} -> {} | {} bytes SHA-256 {h}",
             if dst.pattern.is_empty() { "direct" } else { to },
-            a.display(),
-            b.display(),
+            display(&a),
+            display(&b),
             a.metadata()?.len()
         );
         ensure!(!b.is_dir(), "file conflicts with directory");
@@ -166,11 +191,12 @@ pub(super) fn migrate(
     }
     let backup = snapshot(cwd, &dst)?;
     for (a, b, h) in plan {
-        copy(&a, &b, &h, &backup).with_context(|| {
+        within(&dst.path, b.strip_prefix(&dst.path)?)?;
+        copy(&a, &b, &h, &backup, true).with_context(|| {
             format!(
                 "copy failed for {}, backup {}",
-                b.display(),
-                backup.display()
+                display(&b),
+                display(&backup)
             )
         })?;
     }
@@ -188,35 +214,41 @@ pub(super) fn restore(cwd: &Path, id: &str, apply: bool) -> Result<()> {
     safe_directory(&base)?;
     safe_directory(&base.join(family))?;
     safe_directory(&backup)?;
+    let backup = existing(&backup)?;
+    ensure!(backup.starts_with(&base), "backup escape");
     files(&backup)?;
     let snap: Snapshot = serde_json::from_slice(&fs::read(backup.join("snapshot.json"))?)?;
-    let data = backup.join("data");
+    for key in snap.index.keys() {
+        relative(key)?
+    }
+    let data = existing(&backup.join("data"))?;
+    validate(&snap.destination)?;
     ensure!(tree(&data)? == snap.index, "backup damaged");
     let raw = cwd.join(snap.destination);
     ensure!(
         fs::symlink_metadata(&raw)?.is_dir(),
         "destination missing or linked"
     );
-    let dst = dunce::canonicalize(&raw)?;
+    let dst = existing(&raw)?;
     ensure!(
         location(&dst) == snap.location,
         "destination moved or redirected"
     );
     separate(&base, &dst)?;
     let current = tree(&dst)?;
-    println!("Replace {} from {}", dst.display(), backup.display());
+    println!("Replace {} from {}", display(&dst), display(&backup));
     for (p, h) in &snap.index {
         let src = data.join(p);
         println!(
             "{} -> {} | {} bytes {}",
-            src.display(),
-            dst.join(p).display(),
+            display(&src),
+            display(&dst.join(p)),
             src.metadata()?.len(),
             h.as_deref().unwrap_or("directory")
         );
     }
     for p in current.keys().filter(|p| !snap.index.contains_key(*p)) {
-        println!("Remove {}", dst.join(p).display())
+        println!("Remove {}", display(&dst.join(p)))
     }
     if !apply {
         return Ok(());
@@ -227,6 +259,7 @@ pub(super) fn restore(cwd: &Path, id: &str, apply: bool) -> Result<()> {
         pattern: String::new(),
         profiles: Profiles::new(),
         required: vec![],
+        oversized: false,
     };
     let undo = snapshot(cwd, &root)?;
     let swap = tempfile::tempdir_in(dst.parent().context("drive root")?)?;
@@ -238,13 +271,13 @@ pub(super) fn restore(cwd: &Path, id: &str, apply: bool) -> Result<()> {
     if let Err(err) = fs::rename(&staged, &dst) {
         let kept = swap.keep();
         fs::rename(&old, &dst)
-            .with_context(|| format!("rollback failed, previous files in {}", kept.display()))?;
+            .with_context(|| format!("rollback failed, previous files in {}", display(&kept)))?;
         return Err(err.into());
     }
     ensure!(
         tree(&dst)? == snap.index,
         "restore mismatch, backup {}",
-        undo.display()
+        display(&undo)
     );
     Ok(())
 }
@@ -257,6 +290,6 @@ fn mismatch_reports_backup() -> Result<()> {
     let h = hash(&p)?;
     fs::write(&p, "after")?;
     let e = verify_copy(&p, &h, t.path()).unwrap_err().to_string();
-    assert!(e.contains("mismatch") && e.contains(t.path().to_str().unwrap()));
+    assert!(e.contains("mismatch") && e.contains(&display(t.path())));
     Ok(())
 }

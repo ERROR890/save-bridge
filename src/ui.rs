@@ -53,6 +53,9 @@ fn arguments(mode: Mode, values: &[String], apply: bool) -> anyhow::Result<Vec<S
             ]);
         }
         Mode::Verify => {
+            if first.contains(['/', char::from(92), ':']) || first == "." {
+                return Ok(vec!["verify".into(), format!("--dir={first}")]);
+            }
             anyhow::ensure!(
                 !first.is_empty(),
                 "Choose a save folder or enter a family ID."
@@ -66,9 +69,10 @@ fn arguments(mode: Mode, values: &[String], apply: bool) -> anyhow::Result<Vec<S
         Mode::Restore => {
             anyhow::ensure!(!first.is_empty(), "Select a backup folder.");
             let path = std::path::Path::new(first);
+            super::validate(path)?;
             let id = if path.is_absolute() {
-                let base = dunce::canonicalize("backups")?;
-                dunce::canonicalize(path)?
+                let base = super::existing(std::path::Path::new("backups"))?;
+                super::existing(path)?
                     .strip_prefix(base)
                     .map_err(|_| anyhow::anyhow!("Select a folder inside ./backups."))?
                     .to_owned()

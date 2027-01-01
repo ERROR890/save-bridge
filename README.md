@@ -7,6 +7,8 @@ Build with `cargo build --release --locked`. Run the resulting binary from a tru
 ```sh
 save-bridge scan --dir ./game
 save-bridge verify --family moutai --dir ./game
+save-bridge verify --dir ./old
+save-bridge scan --dir ./game --show-paths
 save-bridge migrate --from ./old --to ./new --profile 7952987A --target-profile B
 save-bridge migrate --from ./old --to ./new --profile 7952987A --target-profile B --apply
 save-bridge restore --backup custom/20270101-120000
@@ -26,3 +28,11 @@ All seven entries share an unconfirmed portable template. A candidate cannot ide
 Migration and restore preview by default. Only --apply writes. Migration reads the source and rejects overlapping roots and links inside trees. Before changing a destination, the tool snapshots its entire contents under ./backups/<family>/<UTC timestamp>/ and prints a recovery command. Explicit paths use custom. Each file is staged and checked with SHA-256 before and after replacement. A failure can leave earlier files applied. Use the printed restore command to recover.
 
 Restore checks snapshot contents, backs up the current destination and replaces the whole folder, including removal of later additions. Keep the destination root present. Use only trusted local snapshots. Hashes detect corruption but cannot authenticate a modified manifest. Filesystem permissions, timestamps and alternate streams are outside the snapshot. Avoid concurrent changes.
+
+## Local safety limits
+
+Scan only searches configured discovery roots. The optional --dir anchors relative templates. Verify uses a registered --family or an explicit --dir pointing directly to a save root. Both commands are read-only. Slot discovery stops three levels below each root (root depth zero), skips links and Windows reparse points, and excludes files over 64 MiB. Oversized files fail verification and block source migration. Select a narrower save folder for deeper layouts.
+
+Paths use ./, %APPDATA%, %LOCALAPPDATA%, $HOME or an opaque label by default. Use --show-paths to include absolute paths in CLI output. No telemetry or network services are used.
+
+Parent traversal is rejected, including in old snapshot destinations containing parent segments. Use trusted local folders and keep backup manifests private. A destination outside the working directory is recorded by its canonical absolute path in the local manifest. Full snapshots include deeper entries and large unrelated files and refuse links. Copies are verified in temporary files before atomic per-file replacement. Restore stages the tree and uses two directory renames with rollback. The whole operation is not crash-atomic.

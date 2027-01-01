@@ -8,9 +8,21 @@ use std::{
     env, fs, io,
     path::{Path, PathBuf},
 };
-use walkdir::WalkDir;
+mod paths;
+use paths::*;
 
 #[derive(Parser)]
+struct Options {
+    #[arg(
+        long,
+        global = true,
+        help = "Print absolute paths instead of redacted labels"
+    )]
+    show_paths: bool,
+    #[command(subcommand)]
+    command: Cli,
+}
+#[derive(clap::Subcommand)]
 enum Cli {
     Scan {
         #[arg(long, default_value = ".")]
@@ -18,9 +30,9 @@ enum Cli {
     },
     Verify {
         #[arg(long)]
-        family: String,
-        #[arg(long, default_value = ".")]
-        dir: PathBuf,
+        family: Option<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
     },
     Migrate {
         #[arg(long)]
@@ -90,39 +102,15 @@ fn expand(s: &str, dir: &Path) -> Result<Option<PathBuf>> {
         out += &value;
         out += tail;
     }
-    let path = dir.join(out);
-    if !path.try_exists()? {
+    validate(Path::new(&out))?;
+    let Some(path) = checked(&dir.join(out))? else {
         return Ok(None);
-    }
-    ensure!(path.is_dir(), "expected directory {}", path.display());
-    Ok(Some(dunce::canonicalize(path)?))
+    };
+    ensure!(path.is_dir(), "expected a directory");
+    Ok(Some(path))
 }
 fn files(root: &Path) -> Result<Vec<PathBuf>> {
-    let mut result = vec![];
-    for e in WalkDir::new(root)
-        .follow_root_links(false)
-        .sort_by_file_name()
-    {
-        let e = e?;
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::MetadataExt;
-            ensure!(
-                fs::symlink_metadata(e.path())?.file_attributes() & 0x400 == 0,
-                "reparse point {}",
-                e.path().display()
-            );
-        }
-        ensure!(
-            e.file_type().is_dir() || e.file_type().is_file(),
-            "link or special file {}",
-            e.path().display()
-        );
-        if e.depth() > 0 {
-            result.push(e.path().strip_prefix(root)?.to_owned())
-        }
-    }
-    Ok(result)
+    Ok(entries(&existing(root)?, false)?.0)
 }
 type Profiles = BTreeMap<String, Vec<PathBuf>>;
 struct Root {
@@ -131,6 +119,7 @@ struct Root {
     pattern: String,
     profiles: Profiles,
     required: Vec<glob::Pattern>,
+    oversized: bool,
 }
 impl Root {
     fn folder(&self, id: &str) -> Result<PathBuf> {
@@ -138,6 +127,7 @@ impl Root {
         Ok(self.path.join(self.pattern.replace("<account_id>", id)))
     }
     fn open(path: PathBuf, f: Option<&Family>) -> Result<Self> {
+        let path = existing(&path)?;
         let mut r = Self {
             path,
             id: f.map_or("custom", |x| &x.id).into(),
@@ -147,6 +137,7 @@ impl Root {
                 .into(),
             profiles: BTreeMap::new(),
             required: vec![],
+            oversized: false,
         };
         component(&r.id)?;
         let parts: Vec<_> = r.pattern.split('/').collect();
@@ -168,7 +159,8 @@ impl Root {
             })
             .transpose()?;
         r.required = globs.clone().unwrap_or_default();
-        let entries = files(&r.path)?;
+        let (entries, oversized) = entries(&r.path, true)?;
+        r.oversized = oversized;
         for p in &entries {
             let Some(name) = p.iter().nth(pos).and_then(|x| x.to_str()) else {
                 continue;
@@ -214,7 +206,7 @@ impl Registry {
                     println!(
                         "{} candidate {} | {} {}",
                         f.display_name,
-                        p.display(),
+                        display(&p),
                         f.notes,
                         f.known_incompatibilities.join(" ")
                     );
@@ -223,7 +215,7 @@ impl Registry {
             }
             Ok(roots)
         } else {
-            let p = dunce::canonicalize(name)?;
+            let p = existing(Path::new(name))?;
             ensure!(p.is_dir(), "expected folder");
             Ok(vec![Root::open(p, None)?])
         }
@@ -239,14 +231,27 @@ impl Registry {
     }
 }
 fn hash(path: &Path) -> Result<String> {
+    digest(path, false)
+}
+fn slot_hash(path: &Path) -> Result<String> {
+    digest(path, true)
+}
+fn digest(path: &Path, bounded: bool) -> Result<String> {
+    use std::io::Read;
+    let file = fs::File::open(existing(path)?)?;
+    let size = file.metadata()?.len();
+    ensure!(!bounded || size <= LIMIT, "slot exceeds 64 MiB");
     let mut h = Sha256::new();
-    io::copy(&mut fs::File::open(path)?, &mut h)?;
+    ensure!(
+        io::copy(&mut file.take(size), &mut h)? == size && path.metadata()?.len() == size,
+        "file changed during hashing"
+    );
     Ok(format!("{:x}", h.finalize()))
 }
 fn inspect(root: Root, verify: bool) -> Result<bool> {
-    let mut valid = true;
+    let mut valid = !root.oversized;
     if root.profiles.is_empty() {
-        println!("{} missing profiles", root.path.display());
+        println!("{} missing profiles", display(&root.path));
         valid = false
     }
     for (id, slots) in &root.profiles {
@@ -266,7 +271,8 @@ fn inspect(root: Root, verify: bool) -> Result<bool> {
         }
         for rel in slots {
             let p = root.folder(id)?.join(rel);
-            let m = p.metadata()?;
+            let m = existing(&p)?.metadata()?;
+            ensure!(m.len() <= LIMIT, "slot exceeds 64 MiB");
             bytes += m.len();
             latest = latest.max(Some(m.modified()?));
             if verify {
@@ -276,12 +282,12 @@ fn inspect(root: Root, verify: bool) -> Result<bool> {
                 } else {
                     "OK"
                 };
-                println!("{status} {} {}", hash(&p)?, p.display())
+                println!("{status} {} {}", slot_hash(&p)?, display(&p))
             }
         }
         println!(
             "{} profile={id} slots={} bytes={bytes} latest={}",
-            root.path.display(),
+            display(&root.path),
             slots.len(),
             latest
                 .map(|t| DateTime::<Utc>::from(t).to_rfc3339())
@@ -299,12 +305,18 @@ fn main() -> Result<()> {
     if env::args_os().len() == 1 {
         return ui::run();
     }
-    let cli = Cli::parse();
+    let options = Options::parse();
+    SHOW.store(options.show_paths, std::sync::atomic::Ordering::Relaxed);
+    let cli = options.command;
     let cwd = dunce::canonicalize(".")?;
     if let Cli::Restore { backup, apply, .. } = cli {
         return restore(&cwd, &backup, apply);
     }
-    let config = match fs::read_to_string("families.toml") {
+    let registry_path = Path::new("families.toml");
+    if fs::symlink_metadata(registry_path).is_ok() {
+        existing(registry_path)?;
+    }
+    let config = match fs::read_to_string(registry_path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             include_str!("../families.toml").to_owned()
         }
@@ -314,6 +326,7 @@ fn main() -> Result<()> {
     match cli {
         Cli::Scan { dir } => {
             let mut found = false;
+            validate(&dir)?;
             for f in &reg.family {
                 for root in reg.roots(&f.id, &dir)? {
                     found = true;
@@ -326,7 +339,21 @@ fn main() -> Result<()> {
         }
         Cli::Verify { family, dir } => {
             ensure!(
-                inspect(reg.one(&family, &dir)?, true)?,
+                inspect(
+                    match family {
+                        Some(id) => {
+                            ensure!(
+                                reg.family.iter().any(|f| f.id == id),
+                                "unknown family, use --dir for a save folder"
+                            );
+                            let dir = dir.unwrap_or_else(|| PathBuf::from("."));
+                            validate(&dir)?;
+                            reg.one(&id, &dir)?
+                        }
+                        None => Root::open(dir.context("supply --family or --dir")?, None)?,
+                    },
+                    true
+                )?,
                 "verification failed"
             )
         }

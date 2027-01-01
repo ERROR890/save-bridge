@@ -107,3 +107,63 @@ fn registry() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn bounded_discovery() -> Result<()> {
+    let t = fixture()?;
+    let root = t.path().join("src");
+    let dir = root.join("A/saves");
+    fs::create_dir(dir.join("nested"))?;
+    fs::write(dir.join("nested/deep"), "hidden")?;
+    fs::File::create(dir.join("large"))?.set_len(LIMIT + 1)?;
+    fs::File::create(dir.join("exact"))?.set_len(LIMIT)?;
+    let slots = Root::open(root, None)?.profiles.remove("A").unwrap();
+    assert_eq!(slots, ["exact", "extra", "slot.sav"].map(PathBuf::from));
+    assert!(slot_hash(&dir.join("large")).is_err());
+    Ok(())
+}
+#[test]
+fn reject_escapes() -> Result<()> {
+    let t = fixture()?;
+    let p = t.path();
+    assert!(expand("../outside", p).is_err());
+    assert!(within(p, Path::new("src/../../outside")).is_err());
+    assert!(restore(p, "../20270101-000000", true).is_err());
+    run(p, true)?;
+    let b = backup(p)?;
+    let id = format!("custom/{}", b.file_name().unwrap().to_string_lossy());
+    let manifest = b.join("snapshot.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&manifest)?)?;
+    json["destination"] = "src/../dst".into();
+    fs::write(manifest, serde_json::to_vec(&json)?)?;
+    let before = tree(p)?;
+    assert!(restore(p, &id, true).is_err());
+    assert_eq!(tree(p)?, before);
+    Ok(())
+}
+#[test]
+fn links_are_not_walked() -> Result<()> {
+    let t = fixture()?;
+    let p = t.path();
+    let link = p.join("src/A/linked");
+    #[cfg(windows)]
+    let output=std::process::Command::new("powershell.exe").args(["-NoProfile","-Command","New-Item -ItemType Junction -Path $env:TEST_LINK -Target $env:TEST_DEST -ErrorAction Stop"]).env("TEST_LINK",&link).env("TEST_DEST",p.join("dst")).output()?;
+    #[cfg(windows)]
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(p.join("dst"), &link)?;
+    assert!(checked(&link.join("settings"))?.is_none());
+    assert!(
+        !entries(&p.join("src"), true)?
+            .0
+            .iter()
+            .any(|v| v.starts_with("A/linked"))
+    );
+    assert!(tree(&p.join("src")).is_err());
+    assert!(within(p, Path::new("src/A/linked/new")).is_err());
+    Ok(())
+}
