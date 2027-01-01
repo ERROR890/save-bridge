@@ -36,3 +36,7 @@ Scan only searches configured discovery roots. The optional --dir anchors relati
 Paths use ./, %APPDATA%, %LOCALAPPDATA%, $HOME or an opaque label by default. Use --show-paths to include absolute paths in CLI output. No telemetry or network services are used.
 
 Parent traversal is rejected, including in old snapshot destinations containing parent segments. Use trusted local folders and keep backup manifests private. A destination outside the working directory is recorded by its canonical absolute path in the local manifest. Full snapshots include deeper entries and large unrelated files and refuse links. Copies are verified in temporary files before atomic per-file replacement. Restore stages the tree and uses two directory renames with rollback. The whole operation is not crash-atomic.
+
+## License
+
+AGPL-3.0-only. See [LICENSE](LICENSE).
