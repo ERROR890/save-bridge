@@ -40,6 +40,16 @@ fn read_only_and_private() {
     fs::create_dir_all(&found).unwrap();
     fs::write(found.join("0"), "data").unwrap();
     assert!(invoke(&["scan"]).contains("%LOCALAPPDATA%/larp/data profile=A slots=1"));
+    for (family, data) in [
+        ("funk2", "roaming/Funk-Larp/data"),
+        ("funk3", "local/Hustler/data"),
+    ] {
+        let container = root.join(data).join("A/saves/xuid/scid/container");
+        fs::create_dir_all(&container).unwrap();
+        fs::write(container.join("blob"), "data").unwrap();
+        assert!(invoke(&["verify", "--family", family]).contains("profile=A slots=1"));
+    }
+    assert!(invoke(&["migrate", "--from", "funk2", "--to", "funk3"]).contains("container/blob"));
     assert_eq!(before, slot.metadata().unwrap().modified().unwrap());
     assert_eq!(fs::read_dir(cwd).unwrap().count(), 0);
     assert_eq!(fs::read_dir(folder).unwrap().count(), 1);

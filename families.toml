@@ -1,4 +1,5 @@
 # Paths marked "source" come from the project's own code. "disk" means saves were found there.
+# "reported" means a user gave the path from their own install.
 
 [[family]]
 id = "moutai"
@@ -61,9 +62,19 @@ notes = "Portable. Other portable ports also use ./data, so check the folder."
 known_incompatibilities = ["The game loads the highest vN in each slot."]
 
 [[family]]
+id = "funk2"
+display_name = "FUNK 2"
+# reported
+discovery_paths = ["%APPDATA%/Funk-Larp/data"]
+profile_pattern = "<account_id>/saves"
+slot_globs = ["**/*"]
+notes = "A custom data folder needs an explicit path."
+known_incompatibilities = ["The game loads the highest vN in each slot."]
+
+[[family]]
 id = "funk3"
-display_name = "Funk Larp"
-# source
+display_name = "FUNK 3"
+# source, reported
 discovery_paths = ["%LOCALAPPDATA%/Hustler/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
