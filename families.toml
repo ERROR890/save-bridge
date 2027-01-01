@@ -9,7 +9,7 @@ discovery_paths = ["./saves/enhanced", "./saves/native"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "Portable. Choose the Moutai folder with --dir."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "tequila"
@@ -19,7 +19,7 @@ discovery_paths = ["%APPDATA%/app.tequila.launcher/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "Launcher default. A custom data folder needs an explicit path."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "larp"
@@ -29,7 +29,7 @@ discovery_paths = ["%LOCALAPPDATA%/larp/data", "%LOCALAPPDATA%/larp-neo/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "Other Larp forks may share larp/data."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "jaxe-bunt"
@@ -39,7 +39,7 @@ discovery_paths = ["%LOCALAPPDATA%/jaxe/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "Shared by every Jaxe and BUNT install."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "snap"
@@ -49,7 +49,7 @@ discovery_paths = ["./build/saves"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "Portable. Choose the Snap folder with --dir."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "cognac"
@@ -59,7 +59,7 @@ discovery_paths = ["./data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "Portable. Other portable ports also use ./data, so check the folder."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "funk2"
@@ -69,7 +69,7 @@ discovery_paths = ["%APPDATA%/Funk-Larp/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "A custom data folder needs an explicit path."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "funk3"
@@ -79,7 +79,7 @@ discovery_paths = ["%LOCALAPPDATA%/Hustler/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "Launcher default. Starting the game without the launcher uses larp/data."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "mothercore"
@@ -89,7 +89,7 @@ discovery_paths = ["%LOCALAPPDATA%/mothercore/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "A custom data folder needs an explicit path."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "oreo"
@@ -99,7 +99,7 @@ discovery_paths = ["%LOCALAPPDATA%/oreo/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "A custom data folder needs an explicit path."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "oreo-classic"
@@ -109,7 +109,7 @@ discovery_paths = ["%LOCALAPPDATA%/oreo-classic/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "A custom data folder needs an explicit path."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "darner"
@@ -119,7 +119,7 @@ discovery_paths = ["%LOCALAPPDATA%/darner/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "A custom data folder needs an explicit path."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]
 
 [[family]]
 id = "mandy"
@@ -129,4 +129,4 @@ discovery_paths = ["%APPDATA%/app.mandy.launcher/data"]
 profile_pattern = "<account_id>/saves"
 slot_globs = ["**/*"]
 notes = "A custom data folder needs an explicit path."
-known_incompatibilities = ["The game loads the highest vN in each slot."]
+known_incompatibilities = ["Save compatibility with other games is not checked."]

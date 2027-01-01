@@ -176,3 +176,58 @@ fn links_are_not_walked() -> Result<()> {
     assert!(within(p, Path::new("src/A/linked/new")).is_err());
     Ok(())
 }
+#[test]
+fn migrated_versions_rank_highest() -> Result<()> {
+    let t = tempfile::tempdir()?;
+    let p = t.path();
+    let put = |path: &str, data: &str| -> Result<()> {
+        let path = p.join(path);
+        fs::create_dir_all(path.parent().unwrap())?;
+        Ok(fs::write(path, data)?)
+    };
+    let (raised, same, newer) = (
+        "u/s/Player~0123456789abcdef",
+        "u/s/Settings~0123456789abcdef",
+        "u/s/SARC~0123456789abcdef",
+    );
+    put(&format!("src/A/saves/{raised}/v2/0"), "older")?;
+    put(&format!("src/A/saves/{raised}/v4/0"), "migrated")?;
+    put(&format!("src/A/saves/{same}/v3/0"), "migrated")?;
+    put(&format!("src/A/saves/{newer}/v9/0"), "migrated")?;
+    put("src/A/saves/plain/v1/0", "migrated")?;
+    put(&format!("dst/B/saves/{raised}/v157/0"), "old")?;
+    put(&format!("dst/B/saves/{same}/v3/0"), "old")?;
+    put(&format!("dst/B/saves/{same}/v3/extra"), "old")?;
+    put(&format!("dst/B/saves/{newer}/v8/0"), "old")?;
+    put("dst/B/saves/plain/v7/0", "old")?;
+    run(p, true)?;
+    let read = |path: String| fs::read_to_string(p.join("dst/B/saves").join(path)).unwrap();
+    assert_eq!(read(format!("{raised}/v157/0")), "old");
+    assert_eq!(read(format!("{raised}/v158/0")), "older");
+    assert_eq!(read(format!("{raised}/v160/0")), "migrated");
+    assert_eq!(read(format!("{same}/v3/0")), "old");
+    assert_eq!(read(format!("{same}/v4/0")), "migrated");
+    assert!(!p.join("dst/B/saves").join(same).join("v4/extra").exists());
+    assert_eq!(read(format!("{newer}/v9/0")), "migrated");
+    assert_eq!(read("plain/v1/0".into()), "migrated");
+    Ok(())
+}
+#[test]
+fn long_paths_round_trip() -> Result<()> {
+    let t = tempfile::tempdir()?;
+    let p = canonical(t.path())?;
+    let deep = format!("{}/{}/v1", "u".repeat(120), "c".repeat(120));
+    for (root, data) in [("src/A/saves", "new"), ("dst/B/saves", "old")] {
+        let dir = p.join(root).join(&deep);
+        fs::create_dir_all(&dir)?;
+        fs::write(dir.join("0"), data)?;
+    }
+    let old = tree(&p.join("dst"))?;
+    run(&p, true)?;
+    let slot = p.join("dst/B/saves").join(&deep).join("0");
+    assert_eq!(fs::read(slot)?, b"new");
+    let stamp = backup(&p)?.file_name().unwrap().to_owned();
+    restore(&p, &format!("custom/{}", stamp.to_string_lossy()), true)?;
+    assert_eq!(tree(&p.join("dst"))?, old);
+    Ok(())
+}

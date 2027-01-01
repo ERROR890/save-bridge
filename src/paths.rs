@@ -36,6 +36,28 @@ pub fn display(path: &Path) -> String {
     format!("<path-{:02x}{:02x}{:02x}>", key[0], key[1], key[2])
 }
 
+/// Canonical path without the `\\?\` prefix. dunce keeps that prefix on paths over
+/// 260 characters, which would no longer compare equal to their own root.
+pub fn canonical(path: &Path) -> io::Result<PathBuf> {
+    let path = dunce::canonicalize(path)?;
+    #[cfg(windows)]
+    if let Some(short) = path.to_str().and_then(|s| s.strip_prefix(r"\\?\"))
+        && short.len() > 240
+        && short.as_bytes()[1] == b':'
+    {
+        return Ok(short.into());
+    }
+    Ok(path)
+}
+/// A temporary file's path as the rest of the tool writes paths.
+pub fn temp_path(dir: &Path, temp: &tempfile::NamedTempFile) -> Result<PathBuf> {
+    Ok(dir.join(temp.path().file_name().context("missing name")?))
+}
+/// The form tempfile needs: it calls Windows directly, where only prefixed paths
+/// may exceed 260 characters.
+pub fn raw(dir: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(dir)
+}
 fn linked(m: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -88,7 +110,7 @@ pub fn checked(path: &Path) -> Result<Option<PathBuf>> {
             Err(e) => return Err(e.into()),
         }
     }
-    Ok(Some(dunce::canonicalize(current)?))
+    Ok(Some(canonical(&current)?))
 }
 pub fn existing(path: &Path) -> Result<PathBuf> {
     checked(path)?.context("missing path or linked ancestor")
@@ -109,7 +131,7 @@ pub fn within(root: &Path, rel: &Path) -> Result<PathBuf> {
         path.push(part);
         match fs::symlink_metadata(&path) {
             Ok(m) => ensure!(
-                !linked(&m) && dunce::canonicalize(&path)?.starts_with(root),
+                !linked(&m) && canonical(&path)?.starts_with(root),
                 "entry escapes root"
             ),
             Err(e) if e.kind() == io::ErrorKind::NotFound => break,

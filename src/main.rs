@@ -301,7 +301,7 @@ fn main() -> Result<()> {
     let options = Options::parse();
     SHOW.store(options.show_paths, std::sync::atomic::Ordering::Relaxed);
     let cli = options.command;
-    let cwd = dunce::canonicalize(".")?;
+    let cwd = canonical(Path::new("."))?;
     if let Cli::Restore { backup, apply, .. } = cli {
         return restore(&cwd, &backup, apply);
     }

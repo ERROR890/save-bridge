@@ -23,7 +23,7 @@ fn copy(src: &Path, dst: &Path, digest: &str, backup: &Path, slot: bool) -> Resu
     let parent = dst.parent().context("missing parent")?;
     fs::create_dir_all(parent)?;
     ensure!(existing(parent)? == parent, "redirected write");
-    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(raw(parent)?)?;
     use std::io::Read;
     let file = fs::File::open(existing(src)?)?;
     let size = file.metadata()?.len();
@@ -33,9 +33,9 @@ fn copy(src: &Path, dst: &Path, digest: &str, backup: &Path, slot: bool) -> Resu
         "source changed"
     );
     tmp.as_file().sync_all()?;
-    verify_copy(tmp.path(), digest, backup)?;
+    verify_copy(&temp_path(parent, &tmp)?, digest, backup)?;
     ensure!(existing(parent)? == parent, "redirected write");
-    tmp.persist(dst)?;
+    tmp.persist(raw(parent)?.join(dst.file_name().context("missing name")?))?;
     verify_copy(dst, digest, backup)?;
     verify_copy(src, digest, backup)
 }
@@ -121,14 +121,14 @@ fn snapshot(cwd: &Path, dst: &Root) -> Result<PathBuf> {
         location: location(&dst.path),
     })?;
     use std::io::Write;
-    let mut temp = tempfile::NamedTempFile::new_in(&backup)?;
+    let mut temp = tempfile::NamedTempFile::new_in(raw(&backup)?)?;
     temp.write_all(&bytes)?;
     temp.as_file().sync_all()?;
     ensure!(
-        hash(temp.path())? == format!("{:x}", Sha256::digest(&bytes)),
+        hash(&temp_path(&backup, &temp)?)? == format!("{:x}", Sha256::digest(&bytes)),
         "manifest mismatch"
     );
-    temp.persist_noclobber(&manifest)?;
+    temp.persist_noclobber(raw(&backup)?.join("snapshot.json"))?;
     ensure!(fs::read(manifest)? == bytes, "manifest mismatch");
     println!(
         "Backup {}\nsave-bridge restore --backup {}/{} --apply",
@@ -137,6 +137,56 @@ fn snapshot(cwd: &Path, dst: &Root) -> Result<PathBuf> {
         stamp
     );
     Ok(backup)
+}
+fn version_number(name: &str) -> Option<u64> {
+    let digits = name.strip_prefix(['v', 'V'])?;
+    let canonical = !digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit());
+    canonical.then(|| digits.parse().ok()).flatten()
+}
+/// Splits `.../<name>~<16 hex>/v<N>/<file>` into container, version and file.
+fn versioned(rel: &Path) -> Option<(PathBuf, u64, PathBuf)> {
+    let parts: Vec<_> = rel.iter().collect();
+    let i = (1..parts.len().saturating_sub(1)).find(|&i| {
+        parts[i - 1]
+            .to_str()
+            .and_then(|s| s.rsplit_once('~'))
+            .is_some_and(|(_, h)| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+    })?;
+    Some((
+        parts[..i].iter().collect(),
+        version_number(parts[i].to_str()?)?,
+        parts[i + 1..].iter().collect(),
+    ))
+}
+/// The game loads the highest version in a container, so migrated versions must
+/// all rank above those already in `folder`. Returns how far to raise each container.
+/// Nothing inside a version folder records its number.
+fn raises(root: &Path, folder: &Path, slots: &[PathBuf]) -> Result<BTreeMap<PathBuf, u64>> {
+    let mut lowest = BTreeMap::new();
+    for (container, n, _) in slots.iter().filter_map(|p| versioned(p)) {
+        let low = lowest.entry(container).or_insert(n);
+        *low = n.min(*low);
+    }
+    let mut result = BTreeMap::new();
+    for (container, low) in lowest {
+        let dir = within(root, folder.join(&container).strip_prefix(root)?)?;
+        let mut highest = 0;
+        if dir.is_dir() {
+            for entry in fs::read_dir(&dir)? {
+                let name = entry?.file_name();
+                highest = highest.max(name.to_str().and_then(version_number).unwrap_or(0));
+            }
+        }
+        if highest >= low {
+            let raise = (highest - low).checked_add(1).context("version overflow")?;
+            println!(
+                "{} already has v{highest}. Migrated versions are raised by {raise} so the game loads them.",
+                display(&dir)
+            );
+            result.insert(container, raise);
+        }
+    }
+    Ok(result)
 }
 pub(super) fn migrate(
     cwd: &Path,
@@ -169,10 +219,18 @@ pub(super) fn migrate(
         dst.pattern = "<account_id>/saves".into()
     }
     let folder = dst.folder(to)?;
+    let raises = raises(&dst.path, &folder, slots)?;
     let mut plan = vec![];
     for rel in slots {
         let a = src.folder(id)?.join(rel);
-        let b = folder.join(rel);
+        let b = match versioned(rel) {
+            Some((container, n, file)) => {
+                let raise = raises.get(&container).copied().unwrap_or(0);
+                let n = n.checked_add(raise).context("version overflow")?;
+                folder.join(container).join(format!("v{n}")).join(file)
+            }
+            None => folder.join(rel),
+        };
         let a = within(&src.path, a.strip_prefix(&src.path)?)?;
         let b = within(&dst.path, b.strip_prefix(&dst.path)?)?;
         let h = slot_hash(&a)?;
